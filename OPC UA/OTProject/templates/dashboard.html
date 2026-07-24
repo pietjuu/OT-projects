@@ -1,57 +1,150 @@
+{% load static %}
 <!DOCTYPE html>
-
-<html>
-
+<html lang="nl">
 <head>
-
-    <title>Tank Dashboard</title>
-
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tank HMI — OT Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 </head>
-
 <body>
 
-<h1>Tank Dashboard</h1>
+<header class="topbar">
+  <div class="topbar-brand">
+    <span class="topbar-eyebrow">OT LAB</span>
+    <h1>TANK&nbsp;HMI&nbsp;<span class="tag">v1</span></h1>
+  </div>
 
-<p>Niveau</p>
+  <div class="topbar-status">
+    <div class="conn-indicator" id="connIndicator" data-state="connecting">
+      <span class="dot"></span>
+      <span class="conn-label" id="connLabel">verbinden…</span>
+    </div>
+    <div class="clock" id="clock">--:--:--</div>
+  </div>
+</header>
 
-<h2 id="level">0</h2>
+<div class="estop-banner" id="estopBanner">
+  <span class="estop-icon">⛔</span>
+  <span>NOODSTOP ACTIEF — pomp uit, klep dicht totdat de fysieke knop wordt losgelaten</span>
+</div>
 
-<p>Klep</p>
+<main class="grid">
 
-<h2 id="valve">0</h2>
+  <!-- P&ID PANEEL -->
+  <section class="panel pid-panel">
+    <div class="panel-header">
+      <span class="panel-eyebrow">PROCES</span>
+      <h2>Tank&nbsp;01 — P&amp;ID</h2>
+    </div>
 
-<p>Pomp</p>
+    <svg class="pid-svg" viewBox="0 0 420 380" role="img" aria-label="Schematische weergave van de tank">
+      <!-- toevoerleiding -->
+      <line x1="30" y1="60" x2="140" y2="60" class="pipe" id="pipeIn"/>
+      <!-- klepsymbool -->
+      <g id="valveSymbol" transform="translate(140,60)">
+        <line x1="-14" y1="-14" x2="14" y2="14" class="valve-wing"/>
+        <line x1="-14" y1="14" x2="14" y2="-14" class="valve-wing"/>
+        <circle r="16" class="valve-body"/>
+      </g>
+      <line x1="154" y1="60" x2="220" y2="60" class="pipe" id="pipeInAfterValve"/>
+      <line x1="220" y1="60" x2="220" y2="100" class="pipe" id="pipeDown"/>
 
-<h2 id="pump">OFF</h2>
+      <!-- tank -->
+      <rect x="120" y="100" width="200" height="220" rx="6" class="tank-shell"/>
+      <clipPath id="tankClip">
+        <rect x="123" y="103" width="194" height="214" rx="4"/>
+      </clipPath>
+      <rect id="tankFluid" x="123" y="220" width="194" height="97" class="tank-fluid" clip-path="url(#tankClip)"/>
+      <!-- niveaumarkeringen -->
+      <line x1="120" y1="144" x2="108" y2="144" class="tick"/>
+      <text x="102" y="148" class="tick-label" text-anchor="end">80%</text>
+      <line x1="120" y1="298" x2="108" y2="298" class="tick"/>
+      <text x="102" y="302" class="tick-label" text-anchor="end">10%</text>
 
-<button onclick="pumpOn()">
+      <text x="220" y="215" class="tank-readout" text-anchor="middle" id="tankReadout">50.0%</text>
 
-Pomp Aan
+      <!-- afvoerleiding naar pomp -->
+      <line x1="220" y1="320" x2="220" y2="345" class="pipe" id="pipeOut"/>
+      <g id="pumpSymbol" transform="translate(220,358)">
+        <circle r="15" class="pump-body"/>
+        <path d="M -7 6 L 0 -8 L 7 6 Z" class="pump-blade" id="pumpBlade"/>
+      </g>
+      <line x1="235" y1="358" x2="340" y2="358" class="pipe" id="pipeOutAfterPump"/>
+      <text x="342" y="362" class="pid-label">afvoer</text>
+      <text x="24" y="52" class="pid-label">toevoer</text>
+    </svg>
+  </section>
 
-</button>
+  <!-- BEDIENING -->
+  <section class="panel control-panel">
+    <div class="panel-header">
+      <span class="panel-eyebrow">BEDIENING</span>
+      <h2>Actuatoren</h2>
+    </div>
 
-<button onclick="pumpOff()">
+    <div class="control-block">
+      <div class="control-label-row">
+        <span class="control-label">Klep — hoek</span>
+        <span class="control-value" id="valveReadout">0°</span>
+      </div>
+      <input type="range" min="0" max="180" value="0" step="1" id="valveSlider" class="slider">
+      <div class="quick-buttons">
+        <button class="btn btn-ghost" data-valve="0">Dicht</button>
+        <button class="btn btn-ghost" data-valve="90">Half</button>
+        <button class="btn btn-ghost" data-valve="180">Open</button>
+      </div>
+    </div>
 
-Pomp Uit
+    <div class="control-block">
+      <div class="control-label-row">
+        <span class="control-label">Pomp</span>
+        <span class="control-value" id="pumpReadout">UIT</span>
+      </div>
+      <button class="btn btn-toggle" id="pumpToggle" data-state="off">
+        <span class="toggle-dot"></span>
+        <span id="pumpToggleLabel">Pomp inschakelen</span>
+      </button>
+    </div>
 
-</button>
+    <div class="control-block alarms-block">
+      <div class="control-label-row">
+        <span class="control-label">Alarmen</span>
+      </div>
+      <div class="alarm-list">
+        <div class="alarm-row" id="alarmHigh" data-active="false">
+          <span class="alarm-lamp"></span> Niveau hoog
+        </div>
+        <div class="alarm-row" id="alarmLow" data-active="false">
+          <span class="alarm-lamp"></span> Niveau laag
+        </div>
+        <div class="alarm-row" id="alarmEstop" data-active="false">
+          <span class="alarm-lamp"></span> Noodstop
+        </div>
+      </div>
+    </div>
+  </section>
 
-<input
+  <!-- TREND -->
+  <section class="panel trend-panel">
+    <div class="panel-header">
+      <span class="panel-eyebrow">TREND</span>
+      <h2>Tankniveau — laatste 10 min</h2>
+    </div>
+    <canvas id="trendChart" height="120"></canvas>
+  </section>
 
-type="range"
+</main>
 
-min="0"
+<footer class="footer">
+  <span id="hardwareBadge">hardware: onbekend</span>
+  <span>·</span>
+  <span>laatste update: <span id="lastUpdate">—</span></span>
+</footer>
 
-max="180"
-
-value="0"
-
-oninput="moveValve(this.value)"
-
->
-
-<script src="/static/js/dashboard.js"></script>
-
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<script src="{% static 'js/dashboard.js' %}"></script>
 </body>
-
 </html>

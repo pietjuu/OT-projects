@@ -97,5 +97,3 @@ STATICFILES_DIRS = [
 
 # Default primary key
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-
-ALLOWED_HOSTS = ['*']
