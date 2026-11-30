@@ -69,9 +69,11 @@ Leerpunten:
 
 import argparse
 import asyncio
+import atexit
 import logging
 import math
 import os
+import signal
 import time
 from datetime import timedelta
 
@@ -371,26 +373,46 @@ async def main(endpoint: str):
 
     simulation = not hw.HARDWARE
     proces = hw.Proces()
-    logic = PlcLogic()
+    # Vangnet: ook als er onderweg iets misgaat (of een tweede Ctrl+C de
+    # finally hieronder onderbreekt), ruimt Python bij het afsluiten op.
+    atexit.register(proces.stop)
+
+    # Afsluiten van de terminal (SIGHUP) of `kill` (SIGTERM) netjes
+    # behandelen, net als Ctrl+C. (Niet beschikbaar op Windows.)
+    main_task = asyncio.current_task()
+    loop = asyncio.get_running_loop()
+    for sig in (getattr(signal, "SIGTERM", None), getattr(signal, "SIGHUP", None)):
+        if sig is not None:
+            try:
+                loop.add_signal_handler(sig, main_task.cancel)
+            except NotImplementedError:
+                pass
 
     server = Server()
-    await server.init()
-    server.set_endpoint(endpoint)
-    server.set_server_name("OT Lab Tank PLC")
-    server.set_security_policy([ua.SecurityPolicyType.NoSecurity])
-
-    idx = await server.register_namespace(NAMESPACE_URI)
-    nodes = await build_address_space(server, idx, logic, simulation)
-    events = await server.get_event_generator()
-
     try:
-        async with server:
-            logger.info("PLC draait op %s (%s, namespace %d = %s)",
-                        endpoint, "simulatie" if simulation else "hardware", idx, NAMESPACE_URI)
-            await scan_loop(proces, logic, nodes, simulation, hw, events)
+        logic = PlcLogic()
+        await server.init()
+        server.set_endpoint(endpoint)
+        server.set_server_name("OT Lab Tank PLC")
+        server.set_security_policy([ua.SecurityPolicyType.NoSecurity])
+
+        idx = await server.register_namespace(NAMESPACE_URI)
+        nodes = await build_address_space(server, idx, logic, simulation)
+        events = await server.get_event_generator()
+
+        await server.start()
+        logger.info("PLC draait op %s (%s, namespace %d = %s)",
+                    endpoint, "simulatie" if simulation else "hardware", idx, NAMESPACE_URI)
+        await scan_loop(proces, logic, nodes, simulation, hw, events)
     finally:
+        # Eerst de hardware veilig zetten - dat mag niet wachten op het
+        # afsluiten van de OPC UA-server (dat kan even duren met clients).
+        logger.info("PLC stopt: uitgangen naar veilige staat...")
         proces.stop()
-        logger.info("Proces gestopt, uitgangen in veilige staat.")
+        try:
+            await asyncio.wait_for(server.stop(), timeout=5)
+        except BaseException as exc:
+            logger.warning("OPC UA-server niet netjes gestopt: %r", exc)
 
 
 if __name__ == "__main__":

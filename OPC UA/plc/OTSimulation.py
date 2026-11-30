@@ -208,17 +208,44 @@ class Proces:
                 self._update_gauge()
 
     def stop(self):
-        """Alles naar de veilige staat en de hardware vrijgeven."""
+        """Alles naar de veilige staat en de hardware vrijgeven.
+
+        Mag meerdere keren aangeroepen worden (bv. door de finally én de
+        atexit-vangnet). Elke stap staat apart in een try, zodat één fout
+        (of een tweede Ctrl+C) niet verhindert dat de servo's losgelaten worden.
+        """
+        if getattr(self, "_stopped", False):
+            return
+        self._stopped = True
         self._running = False
         self._thread.join(timeout=1)
-        self.set_pump(False)
-        self.set_light(False)
+
+        def safely(action):
+            try:
+                action()
+            except BaseException as exc:  # ook KeyboardInterrupt: verder opruimen
+                print(f"Opruimen: {exc!r}")
+
+        safely(lambda: self.set_pump(False))
+        safely(lambda: self.set_light(False))
         for channel, angle in ((SERVO_INLET, 0), (SERVO_OUTLET, 0), (SERVO_MIXER, 90)):
-            self._servo(channel, angle)
-        time.sleep(0.5)  # servo's de tijd geven om hun positie te bereiken
-        for channel in (SERVO_INLET, SERVO_OUTLET, SERVO_MIXER, SERVO_GAUGE):
-            self._servo(channel, None)  # servo loslaten
-        GPIO.cleanup()
+            safely(lambda c=channel, a=angle: self._servo(c, a))
+        safely(lambda: time.sleep(0.5))  # servo's de tijd geven om hun positie te bereiken
+        release_servos(self.kit)
+        safely(GPIO.cleanup)
+        print("Hardware vrijgegeven: pomp uit, lamp uit, servo's losgelaten.")
+
+
+def release_servos(kit=None):
+    """Alle 16 PCA9685-kanalen uitschakelen: de servo's krijgen geen signaal
+    meer en worden slap. Zonder dit blijft het bord de laatste positie sturen,
+    ook nadat het programma gestopt is."""
+    kit = kit or ServoKit(channels=16)
+    for channel in range(16):
+        try:
+            kit.servo[channel].angle = None
+        except BaseException as exc:
+            print(f"Kanaal {channel} loslaten mislukt: {exc!r}")
 
 
 # --- Snelle hardwaretest: python OTSimulation.py ---
