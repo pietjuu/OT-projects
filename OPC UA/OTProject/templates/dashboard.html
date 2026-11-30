@@ -13,11 +13,12 @@
 
 <header class="topbar">
   <div class="topbar-brand">
-    <span class="topbar-eyebrow">OT LAB</span>
-    <h1>TANK&nbsp;HMI&nbsp;<span class="tag">v1</span></h1>
+    <span class="topbar-eyebrow">OT LAB · OPC UA</span>
+    <h1>TANK&nbsp;HMI&nbsp;<span class="tag">v2</span></h1>
   </div>
 
   <div class="topbar-status">
+    <div class="state-badge" id="stateBadge" data-state="UNKNOWN">—</div>
     <div class="conn-indicator" id="connIndicator" data-state="connecting">
       <span class="dot"></span>
       <span class="conn-label" id="connLabel">verbinden…</span>
@@ -28,114 +29,227 @@
 
 <div class="estop-banner" id="estopBanner">
   <span class="estop-icon">⛔</span>
-  <span>NOODSTOP ACTIEF — pomp uit, klep dicht totdat de fysieke knop wordt losgelaten</span>
+  <span>NOODSTOP VERGRENDELD — alles uit en dicht. Laat de knop los en reset via OPC UA.</span>
+  <button class="btn btn-danger" id="estopReset">Reset noodstop</button>
 </div>
 
-<main class="grid">
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <!-- P&ID PANEEL -->
-  <section class="panel pid-panel">
-    <div class="panel-header">
-      <span class="panel-eyebrow">PROCES</span>
-      <h2>Tank&nbsp;01 — P&amp;ID</h2>
-    </div>
+<main class="layout">
+  <div class="column">
 
-    <svg class="pid-svg" viewBox="0 0 420 380" role="img" aria-label="Schematische weergave van de tank">
-      <!-- toevoerleiding -->
-      <line x1="30" y1="60" x2="140" y2="60" class="pipe" id="pipeIn"/>
-      <!-- klepsymbool -->
-      <g id="valveSymbol" transform="translate(140,60)">
-        <line x1="-14" y1="-14" x2="14" y2="14" class="valve-wing"/>
-        <line x1="-14" y1="14" x2="14" y2="-14" class="valve-wing"/>
-        <circle r="16" class="valve-body"/>
-      </g>
-      <line x1="154" y1="60" x2="220" y2="60" class="pipe" id="pipeInAfterValve"/>
-      <line x1="220" y1="60" x2="220" y2="100" class="pipe" id="pipeDown"/>
-
-      <!-- tank -->
-      <rect x="120" y="100" width="200" height="220" rx="6" class="tank-shell"/>
-      <clipPath id="tankClip">
-        <rect x="123" y="103" width="194" height="214" rx="4"/>
-      </clipPath>
-      <rect id="tankFluid" x="123" y="220" width="194" height="97" class="tank-fluid" clip-path="url(#tankClip)"/>
-      <!-- niveaumarkeringen -->
-      <line x1="120" y1="144" x2="108" y2="144" class="tick"/>
-      <text x="102" y="148" class="tick-label" text-anchor="end">80%</text>
-      <line x1="120" y1="298" x2="108" y2="298" class="tick"/>
-      <text x="102" y="302" class="tick-label" text-anchor="end">10%</text>
-
-      <text x="220" y="215" class="tank-readout" text-anchor="middle" id="tankReadout">50.0%</text>
-
-      <!-- afvoerleiding naar pomp -->
-      <line x1="220" y1="320" x2="220" y2="345" class="pipe" id="pipeOut"/>
-      <g id="pumpSymbol" transform="translate(220,358)">
-        <circle r="15" class="pump-body"/>
-        <path d="M -7 6 L 0 -8 L 7 6 Z" class="pump-blade" id="pumpBlade"/>
-      </g>
-      <line x1="235" y1="358" x2="340" y2="358" class="pipe" id="pipeOutAfterPump"/>
-      <text x="342" y="362" class="pid-label">afvoer</text>
-      <text x="24" y="52" class="pid-label">toevoer</text>
-    </svg>
-  </section>
-
-  <!-- BEDIENING -->
-  <section class="panel control-panel">
-    <div class="panel-header">
-      <span class="panel-eyebrow">BEDIENING</span>
-      <h2>Actuatoren</h2>
-    </div>
-
-    <div class="control-block">
-      <div class="control-label-row">
-        <span class="control-label">Klep — hoek</span>
-        <span class="control-value" id="valveReadout">0°</span>
+    <!-- P&ID -->
+    <section class="panel">
+      <div class="panel-header">
+        <span class="panel-eyebrow">PROCES</span>
+        <h2>Tank&nbsp;01 — P&amp;ID</h2>
       </div>
-      <input type="range" min="0" max="180" value="0" step="1" id="valveSlider" class="slider">
-      <div class="quick-buttons">
-        <button class="btn btn-ghost" data-valve="0">Dicht</button>
-        <button class="btn btn-ghost" data-valve="90">Half</button>
-        <button class="btn btn-ghost" data-valve="180">Open</button>
-      </div>
-    </div>
 
-    <div class="control-block">
-      <div class="control-label-row">
-        <span class="control-label">Pomp</span>
-        <span class="control-value" id="pumpReadout">UIT</span>
-      </div>
-      <button class="btn btn-toggle" id="pumpToggle" data-state="off">
-        <span class="toggle-dot"></span>
-        <span id="pumpToggleLabel">Pomp inschakelen</span>
-      </button>
-    </div>
+      <svg class="pid-svg" viewBox="0 0 440 400" role="img" aria-label="Schematische weergave van de tank">
+        <!-- toevoer -->
+        <text x="14" y="52" class="pid-label">toevoer</text>
+        <line x1="14" y1="60" x2="124" y2="60" class="pipe" id="pipeIn1"/>
+        <g class="valve" id="inletSymbol" transform="translate(140,60)">
+          <path d="M -16 -11 L 16 11 L 16 -11 L -16 11 Z" class="valve-body"/>
+          <text y="-18" text-anchor="middle" class="pid-tag">FV-101</text>
+        </g>
+        <line x1="156" y1="60" x2="190" y2="60" class="pipe" id="pipeIn2"/>
+        <line x1="190" y1="60" x2="190" y2="100" class="pipe" id="pipeIn3"/>
 
-    <div class="control-block alarms-block">
-      <div class="control-label-row">
-        <span class="control-label">Alarmen</span>
+        <!-- tank -->
+        <rect x="120" y="100" width="200" height="220" rx="6" class="tank-shell"/>
+        <clipPath id="tankClip"><rect x="123" y="103" width="194" height="214" rx="4"/></clipPath>
+        <rect id="tankFluid" x="123" y="317" width="194" height="0" class="tank-fluid" clip-path="url(#tankClip)"/>
+
+        <!-- AUTO-niveaus (vul/leeg) -->
+        <line id="fillLine" x1="123" x2="317" y1="0" y2="0" class="level-line"/>
+        <text id="fillLabel" x="326" y="0" class="tick-label">vul</text>
+        <line id="drainLine" x1="123" x2="317" y1="0" y2="0" class="level-line"/>
+        <text id="drainLabel" x="326" y="0" class="tick-label">leeg</text>
+
+        <text x="190" y="215" class="tank-readout" text-anchor="middle" id="tankReadout">—</text>
+        <text x="190" y="235" class="pid-tag" text-anchor="middle">LI-101</text>
+
+        <!-- menger -->
+        <g id="mixerSymbol">
+          <circle cx="270" cy="80" r="14" class="motor-body"/>
+          <text x="270" y="84" text-anchor="middle" class="motor-label">M</text>
+          <line x1="270" y1="94" x2="270" y2="270" class="shaft"/>
+          <g class="blades" style="transform-origin: 270px 270px">
+            <line x1="250" y1="270" x2="290" y2="270" class="blade"/>
+            <line x1="254" y1="230" x2="286" y2="230" class="blade"/>
+          </g>
+          <text x="292" y="72" class="pid-tag">M-101</text>
+        </g>
+
+        <!-- afvoer -->
+        <line x1="190" y1="320" x2="190" y2="360" class="pipe" id="pipeOut1"/>
+        <line x1="190" y1="360" x2="214" y2="360" class="pipe" id="pipeOut2"/>
+        <g class="valve" id="outletSymbol" transform="translate(230,360)">
+          <path d="M -16 -11 L 16 11 L 16 -11 L -16 11 Z" class="valve-body"/>
+          <text y="28" text-anchor="middle" class="pid-tag">FV-102</text>
+        </g>
+        <line x1="246" y1="360" x2="290" y2="360" class="pipe" id="pipeOut3"/>
+        <g id="pumpSymbol" transform="translate(305,360)">
+          <circle r="15" class="pump-body"/>
+          <path d="M -7 6 L 0 -8 L 7 6 Z" class="pump-blade"/>
+          <text y="30" text-anchor="middle" class="pid-tag">P-101</text>
+        </g>
+        <line x1="320" y1="360" x2="420" y2="360" class="pipe" id="pipeOut4"/>
+        <text x="380" y="350" class="pid-label">afvoer</text>
+      </svg>
+    </section>
+
+    <!-- TREND -->
+    <section class="panel">
+      <div class="panel-header">
+        <span class="panel-eyebrow">TREND</span>
+        <h2>Tankniveau — laatste 10 min</h2>
       </div>
-      <div class="alarm-list">
-        <div class="alarm-row" id="alarmHigh" data-active="false">
-          <span class="alarm-lamp"></span> Niveau hoog
+      <canvas id="trendChart" height="130"></canvas>
+      <p class="hint" id="chartMissing" hidden>Grafiek niet beschikbaar (Chart.js kon niet geladen worden — geen internet?).</p>
+    </section>
+
+    <!-- EVENTS -->
+    <section class="panel">
+      <div class="panel-header">
+        <span class="panel-eyebrow">OPC UA EVENTS</span>
+        <h2>Gebeurtenissen</h2>
+      </div>
+      <ol class="event-list" id="eventList">
+        <li class="event-empty">Nog geen events ontvangen.</li>
+      </ol>
+    </section>
+  </div>
+
+  <div class="column">
+
+    <!-- BATCH -->
+    <section class="panel">
+      <div class="panel-header">
+        <span class="panel-eyebrow">AUTOMATISCH · Batch.Start() / Batch.Stop()</span>
+        <h2>Batchcyclus</h2>
+      </div>
+      <ol class="steps" id="steps">
+        <li data-step="FILLING">Vullen</li>
+        <li data-step="MIXING">Mengen</li>
+        <li data-step="DRAINING">Legen</li>
+      </ol>
+      <dl class="kv">
+        <dt>In stap sinds</dt><dd id="stepTime">—</dd>
+        <dt>Batches (deze run)</dt><dd id="batchProgress">—</dd>
+        <dt>Batches totaal</dt><dd id="batchTotal">—</dd>
+      </dl>
+      <div class="batch-controls">
+        <label class="inline-field">
+          <span>Aantal</span>
+          <input type="number" id="batchCount" min="0" max="1000" value="0" step="1">
+        </label>
+        <button class="btn btn-go" id="batchStart">Start</button>
+        <button class="btn" id="batchStop">Stop</button>
+      </div>
+      <p class="hint">0 = blijven herhalen. Of: druk kort op de fysieke knop.</p>
+    </section>
+
+    <!-- HANDBEDIENING -->
+    <section class="panel">
+      <div class="panel-header">
+        <span class="panel-eyebrow">HANDBEDIENING · enkel in MANUAL</span>
+        <h2>Actuatoren</h2>
+      </div>
+
+      <div class="control-block" data-valve-block="toevoer">
+        <div class="control-label-row">
+          <span class="control-label">Toevoerklep FV-101</span>
+          <span class="control-value"><span data-role="sp">—</span> <span class="dim">→ <span data-role="pos">—</span></span></span>
         </div>
-        <div class="alarm-row" id="alarmLow" data-active="false">
-          <span class="alarm-lamp"></span> Niveau laag
-        </div>
-        <div class="alarm-row" id="alarmEstop" data-active="false">
-          <span class="alarm-lamp"></span> Noodstop
+        <input type="range" min="0" max="180" value="0" step="1" class="slider" data-role="slider" aria-label="Setpoint toevoerklep">
+        <div class="quick-buttons">
+          <button class="btn btn-ghost" data-angle="0">Dicht</button>
+          <button class="btn btn-ghost" data-angle="90">Half</button>
+          <button class="btn btn-ghost" data-angle="180">Open</button>
         </div>
       </div>
-    </div>
-  </section>
 
-  <!-- TREND -->
-  <section class="panel trend-panel">
-    <div class="panel-header">
-      <span class="panel-eyebrow">TREND</span>
-      <h2>Tankniveau — laatste 10 min</h2>
-    </div>
-    <canvas id="trendChart" height="120"></canvas>
-  </section>
+      <div class="control-block" data-valve-block="afvoer">
+        <div class="control-label-row">
+          <span class="control-label">Afvoerklep FV-102</span>
+          <span class="control-value"><span data-role="sp">—</span> <span class="dim">→ <span data-role="pos">—</span></span></span>
+        </div>
+        <input type="range" min="0" max="180" value="0" step="1" class="slider" data-role="slider" aria-label="Setpoint afvoerklep">
+        <div class="quick-buttons">
+          <button class="btn btn-ghost" data-angle="0">Dicht</button>
+          <button class="btn btn-ghost" data-angle="90">Half</button>
+          <button class="btn btn-ghost" data-angle="180">Open</button>
+        </div>
+      </div>
 
+      <div class="control-block toggles">
+        <button class="btn btn-toggle" id="pumpToggle" data-state="off">
+          <span class="toggle-dot"></span>
+          <span class="toggle-text">
+            <span class="toggle-title">Pomp P-101</span>
+            <span class="toggle-sub" id="pumpSub">—</span>
+          </span>
+        </button>
+        <button class="btn btn-toggle" id="mixerToggle" data-state="off">
+          <span class="toggle-dot"></span>
+          <span class="toggle-text">
+            <span class="toggle-title">Menger M-101</span>
+            <span class="toggle-sub" id="mixerSub">—</span>
+          </span>
+        </button>
+      </div>
+      <p class="hint">Setpoint/Command is wat jij vraagt, Position/Running wat de PLC echt doet.</p>
+    </section>
+
+    <!-- ALARMEN + I/O -->
+    <section class="panel">
+      <div class="panel-header">
+        <span class="panel-eyebrow">ALARMEN · INTERLOCKS · FYSIEKE I/O</span>
+        <h2>Status</h2>
+      </div>
+      <div class="status-grid">
+        <div class="alarm-list">
+          <div class="alarm-row" id="alarmHigh" data-active="false"><span class="alarm-lamp"></span> Niveau hoog</div>
+          <div class="alarm-row" id="alarmLow" data-active="false"><span class="alarm-lamp"></span> Niveau laag</div>
+          <div class="alarm-row" id="alarmEstop" data-active="false"><span class="alarm-lamp"></span> Noodstop</div>
+          <div class="alarm-row warn" id="ilInlet" data-active="false"><span class="alarm-lamp"></span> Overvulbeveiliging</div>
+          <div class="alarm-row warn" id="ilPump" data-active="false"><span class="alarm-lamp"></span> Pomp geblokkeerd</div>
+        </div>
+        <div class="io-list">
+          <div class="io-row">
+            <span class="io-lamp" id="ioButton"></span>
+            <span>Drukknop <span class="dim" id="ioButtonCount"></span></span>
+          </div>
+          <div class="io-row">
+            <span class="io-lamp light" id="ioLight"></span>
+            <span>Statuslamp <span class="dim" id="ioLightPattern"></span></span>
+          </div>
+          <div class="io-row">
+            <span class="io-lamp scan" id="ioScan"></span>
+            <span>Scan <span class="dim" id="ioScanCount"></span></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- INSTELLINGEN -->
+    <section class="panel">
+      <div class="panel-header">
+        <span class="panel-eyebrow">TANK01/SETTINGS · gevalideerd door de PLC</span>
+        <h2>Instellingen</h2>
+      </div>
+      <form class="settings" id="settingsForm">
+        <label>Vulniveau <span class="unit">%</span><input type="number" name="vul_niveau" step="any" min="0" max="100"></label>
+        <label>Leegniveau <span class="unit">%</span><input type="number" name="leeg_niveau" step="any" min="0" max="100"></label>
+        <label>Mengtijd <span class="unit">s</span><input type="number" name="meng_tijd" step="any" min="0" max="600"></label>
+        <label>Alarm hoog <span class="unit">%</span><input type="number" name="alarm_hoog_grens" step="any" min="0" max="100"></label>
+        <label>Alarm laag <span class="unit">%</span><input type="number" name="alarm_laag_grens" step="any" min="0" max="100"></label>
+        <button class="btn" type="submit">Opslaan</button>
+      </form>
+    </section>
+  </div>
 </main>
 
 <footer class="footer">
