@@ -11,8 +11,13 @@ Gebruik dit los van proces.py's eigen testblok, om sneller specifieke
 scenario's te controleren zonder telkens in de REPL te typen.
 """
 
+import sys
 import time
-from OTSimulation import Proces
+from pathlib import Path
+
+# OTSimulation.py staat in de map plc/ naast deze map
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "plc"))
+from OTSimulation import Proces  # noqa: E402
 
 
 def print_status(label, p):
@@ -44,7 +49,7 @@ def main():
         # --- Scenario 3: alarmdrempel verlagen om alarm_hoog te forceren ---
         print("\n>> Testdrempel instellen om alarm_hoog te forceren...")
         huidig_niveau = p.get_niveau()
-        Proces.ALARM_HOOG = huidig_niveau + 2  # net iets boven huidig niveau
+        p.ALARM_HIGH = huidig_niveau + 2  # net iets boven huidig niveau
         p.set_klep_hoek(90)
         time.sleep(20)
         print_status("Na verlaagde drempel + klep open", p)

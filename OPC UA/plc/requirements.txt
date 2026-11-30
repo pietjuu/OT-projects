@@ -1,0 +1,3 @@
+asyncua
+RPi.GPIO
+adafruit-circuitpython-servokit

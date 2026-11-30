@@ -27,6 +27,7 @@
     alarmLow: document.getElementById("alarmLow"),
     alarmEstop: document.getElementById("alarmEstop"),
     hardwareBadge: document.getElementById("hardwareBadge"),
+    plcEndpoint: document.getElementById("plcEndpoint"),
     lastUpdate: document.getElementById("lastUpdate"),
   };
 
@@ -49,7 +50,33 @@
   function setConnState(state) {
     els.connIndicator.dataset.state = state;
     els.connLabel.textContent =
-      state === "online" ? "verbonden" : state === "offline" ? "verbroken" : "verbinden…";
+      state === "online" ? "PLC verbonden" : state === "offline" ? "PLC niet bereikbaar" : "verbinden…";
+    if (state !== "online") setControlsEnabled(false);
+  }
+
+  // Bediening uitschakelen als de PLC weg is of de noodstop actief is
+  function setControlsEnabled(enabled) {
+    els.valveSlider.disabled = !enabled;
+    els.pumpToggle.disabled = !enabled;
+    document.querySelectorAll("[data-valve]").forEach((btn) => (btn.disabled = !enabled));
+  }
+
+  // Commando naar de HMI-API sturen en meteen de status verversen
+  async function sendCommand(url, body) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        console.warn(`Commando geweigerd (HTTP ${res.status}):`, data.fout || res.statusText);
+      }
+    } catch (err) {
+      console.error("Kon commando niet versturen:", err);
+    }
+    pollStatus();
   }
 
   // ---------- UI bijwerken op basis van statusdata ----------
@@ -88,9 +115,11 @@
     els.alarmLow.dataset.active = String(status.alarm_laag);
     els.alarmEstop.dataset.active = String(status.noodstop);
     els.estopBanner.classList.toggle("active", status.noodstop);
+    setControlsEnabled(!status.noodstop);
 
     // Voettekst
     els.hardwareBadge.textContent = `hardware: ${status.hardware ? "actief" : "simulatie (geen Pi gedetecteerd)"}`;
+    els.plcEndpoint.textContent = status.plc;
     els.lastUpdate.textContent = new Date(status.tijdstip * 1000).toLocaleTimeString("nl-BE");
   }
 
@@ -109,16 +138,8 @@
   }
 
   // ---------- Bediening: klep ----------
-  async function sendValve(hoek) {
-    try {
-      await fetch("api/valve/", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hoek: Number(hoek) }),
-      });
-    } catch (err) {
-      console.error("Kon klep niet zetten:", err);
-    }
+  function sendValve(hoek) {
+    return sendCommand("api/valve/", { hoek: Number(hoek) });
   }
 
   els.valveSlider.addEventListener("input", () => {
@@ -140,17 +161,9 @@
   });
 
   // ---------- Bediening: pomp ----------
-  els.pumpToggle.addEventListener("click", async () => {
+  els.pumpToggle.addEventListener("click", () => {
     const nieuweStaat = els.pumpToggle.dataset.state !== "on";
-    try {
-      await fetch("api/pump/", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ aan: nieuweStaat }),
-      });
-    } catch (err) {
-      console.error("Kon pomp niet schakelen:", err);
-    }
+    sendCommand("api/pump/", { aan: nieuweStaat });
   });
 
   // ---------- Trendgrafiek ----------
@@ -195,7 +208,7 @@
       const res = await fetch("api/history/");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const { geschiedenis } = await res.json();
-      const laatste = geschiedenis.slice(-120); // laatste ~10 min bij 5s-sampling
+      const laatste = geschiedenis.slice(-600); // laatste ~10 min bij 1 sample/seconde
       chart.data.labels = laatste.map((s) =>
         new Date(s.tijdstip * 1000).toLocaleTimeString("nl-BE", { hour12: false })
       );

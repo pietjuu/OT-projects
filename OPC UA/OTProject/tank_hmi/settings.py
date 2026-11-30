@@ -1,7 +1,13 @@
+import os
 from pathlib import Path
 
 # Base directory
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+# PLC (OPC UA-server op de Raspberry Pi). Overschrijf met de omgevingsvariabele
+# OPCUA_ENDPOINT, bv. opc.tcp://192.168.1.50:4840/ot-lab/plc/
+OPCUA_ENDPOINT = os.environ.get("OPCUA_ENDPOINT", "opc.tcp://127.0.0.1:4840/ot-lab/plc/")
 
 
 # Security
@@ -97,3 +103,15 @@ STATICFILES_DIRS = [
 
 # Default primary key
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+
+# Logging: toon de PLC-verbinding en commando's in de console
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {
+        "process": {"handlers": ["console"], "level": "INFO"},
+        "asyncua": {"handlers": ["console"], "level": "WARNING"},
+    },
+}

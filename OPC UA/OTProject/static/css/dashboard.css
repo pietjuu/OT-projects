@@ -347,3 +347,9 @@ body {
   color: var(--text-dim);
   padding: 0 0 24px;
 }
+/* Bediening uitgeschakeld (PLC weg of noodstop actief) */
+.btn:disabled,
+.slider:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
